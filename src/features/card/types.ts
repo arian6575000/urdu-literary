@@ -1,7 +1,7 @@
 import type { DesignElement } from './elements';
 // The card design is ONE plain, serialisable object — the single source of truth for the preview, thumbnails, export and persistence.
 export type FontId = 'alvi' | 'nastaliq' | 'naskh' | 'amiri';
-export type Ratio = '1:1' | '4:5' | '9:16' | '16:9';
+export type Ratio = '1:1' | '4:5' | '9:16' | '16:9' | 'A4';
 export type Align = 'right' | 'center' | 'left';
 export type LayoutId = 'center' | 'top' | 'bottom' | 'spread';
 export type FrameId = 'none' | 'single' | 'double' | 'corners' | 'ornate' | 'arch';
@@ -32,7 +32,8 @@ export interface CardDesign {
 export const BASE_W = 360;
 export const EXPORT_SCALE = 3; // 360 design px -> 1080 px wide
 export const RATIOS: { id: Ratio; label: string; w: number; h: number }[] = [
-  { id: '1:1', label: 'مربع', w: 1, h: 1 }, { id: '4:5', label: 'پوسٹ', w: 4, h: 5 }, { id: '9:16', label: 'اسٹوری', w: 9, h: 16 }, { id: '16:9', label: 'چوڑا', w: 16, h: 9 },
+  { id: '1:1', label: 'مربع', w: 1, h: 1 }, { id: '4:5', label: 'پوسٹ', w: 4, h: 5 }, { id: '9:16', label: 'اسٹوری', w: 9, h: 16 }, { id: '16:9', label: 'چوڑا', w: 16, h: 9 }, { id: 'A4', label: 'A4', w: 210, h: 297 },
 ];
 export const canvasSize = (r: Ratio) => { const x = RATIOS.find((q) => q.id === r) ?? RATIOS[1]; return { w: BASE_W, h: Math.round((BASE_W * x.h) / x.w) }; };
-export const exportPixels = (r: Ratio) => { const c = canvasSize(r); return { w: c.w * EXPORT_SCALE, h: c.h * EXPORT_SCALE }; };
+/** A4 is exported at 300 dpi (2480 x 3508) for printing; screen formats at 3x design px (1080 wide). */
+export const exportPixels = (r: Ratio) => { if (r === 'A4') return { w: 2480, h: 3508 }; const c = canvasSize(r); return { w: c.w * EXPORT_SCALE, h: c.h * EXPORT_SCALE }; };
