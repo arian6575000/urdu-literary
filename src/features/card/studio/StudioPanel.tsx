@@ -9,7 +9,7 @@ import { hexToHsv, normalizeHex, withAlpha } from '../../../utils/color';
 import { excerpt } from '../../../utils/text';
 import { alignEls, copyStyle, distributeEls, pasteStyle, type AlignMode, type StyleClip } from '../arrange';
 import { useCard, useCardApi } from '../context';
-import { centerH, centerV, makeImage, makeLine, makeShape, makeSvg, makeText, type DesignElement, type ShapeKind } from '../elements';
+import { GRADIENT_PRESETS, centerH, centerV, makeImage, makeLine, makeShape, makeSvg, makeText, type DesignElement, type Gradient, type ShapeKind } from '../elements';
 import { CARD_FONTS } from '../fonts';
 import { adjustRunsForEdit, aerabSpans, restyle, runSegments, wordSpans, type RunPatch, type RunStyle } from '../runs';
 import { SHADOW_PRESETS, makeSherElements, splitCouplets } from '../textStudio';
@@ -179,7 +179,7 @@ function EditTab({ selId, setSelId }: { selId: string | null; setSelId: (id: str
 
       {active === 'color' && el.kind === 'text' ? <>{sw('color', ST.f.color)}{sw('bgColor', ST.f.bg, true)}</> : null}
       {active === 'color' && (el.kind === 'shape' || el.kind === 'svg') ? (
-        <>{sw('fill', ST.f.fill, true)}{sw('stroke', ST.f.stroke, true)}{sl(ST.f.strokeW, 'strokeWidth', 0, 24)}{el.kind === 'shape' && el.shape === 'rect' ? sl(ST.f.radius, 'radius', 0, 80) : null}</>
+        <>{sw('fill', ST.f.fill, true)}<GradientEditor value={el.gradient} onChange={(gradient) => patch({ gradient }, 'grad')} />{sw('stroke', ST.f.stroke, true)}{sl(ST.f.strokeW, 'strokeWidth', 0, 24)}{el.kind === 'shape' && el.shape === 'rect' ? sl(ST.f.radius, 'radius', 0, 80) : null}</>
       ) : null}
       {active === 'color' && el.kind === 'line' ? (
         <>{sw('stroke', ST.f.stroke)}{sl(ST.f.strokeW, 'strokeWidth', 1, 24)}<SwitchRow label={ST.f.dashed} value={el.dashed} onChange={(dashed) => patch({ dashed })} /><SwitchRow label={ST.f.arrow} value={el.arrow} onChange={(arrow) => patch({ arrow })} /></>
@@ -270,6 +270,27 @@ function WordStyler({ el, patch }: { el: TextEl; patch: PatchFn }) {
         <Chip label={ST.tx.firstBig} onPress={() => patch({ runs: restyle(el.runs, len, [words[0]], { scale: 1.6 }) })} />
       </Row>
     </>
+  );
+}
+
+/** Two-colour gradient fill for shapes and ornaments: presets, custom colours, angle. */
+function GradientEditor({ value, onChange }: { value: Gradient | null; onChange: (g: Gradient | null) => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 8 }}>
+      <UText size={14} color={c.muted} spacing={1.5}>{ST.gr.title}</UText>
+      <HScroll>
+        <Chip label={ST.gr.off} active={!value} onPress={() => onChange(null)} />
+        {GRADIENT_PRESETS.map((g, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${ST.gr.presets} ${i + 1}`} onPress={() => onChange(g)} style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden', borderWidth: value && value.from === g.from && value.to === g.to ? 3 : 1, borderColor: value && value.from === g.from && value.to === g.to ? c.primary : c.line, flexDirection: 'row' }}><View style={{ flex: 1, backgroundColor: g.from }} /><View style={{ flex: 1, backgroundColor: g.to }} /></Pressable>)}
+      </HScroll>
+      {value ? (
+        <>
+          <ColorRow label={ST.gr.from} value={value.from} onChange={(v) => v && onChange({ ...value, from: v })} />
+          <ColorRow label={ST.gr.to} value={value.to} onChange={(v) => v && onChange({ ...value, to: v })} />
+          <Slider label={ST.gr.angle} value={Math.round(value.angle)} min={-180} max={180} format={(v) => `${v}°`} onChange={(angle) => onChange({ ...value, angle })} />
+        </>
+      ) : null}
+    </View>
   );
 }
 
