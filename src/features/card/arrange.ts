@@ -97,7 +97,7 @@ export function moveWithSnap(list: DesignElement[], id: string, x: number, y: nu
 // ---------- style copy / paste
 const STYLE_KEYS: Record<ElementKind, string[]> = {
   text: ['font', 'fontSize', 'lineHeight', 'letterSpacing', 'align', 'dir', 'color', 'bgColor', 'padding', 'radius', 'shadow', 'shadowColor', 'shadowBlur', 'shadowX', 'shadowY', 'vAlign'],
-  shape: ['fill', 'stroke', 'strokeWidth', 'radius'], line: ['stroke', 'strokeWidth', 'dashed', 'arrow'], svg: ['fill', 'stroke', 'strokeWidth'], image: ['fit', 'radius'], unknown: [],
+  shape: ['fill', 'gradient', 'stroke', 'strokeWidth', 'radius'], line: ['stroke', 'strokeWidth', 'dashed', 'arrow'], svg: ['fill', 'gradient', 'stroke', 'strokeWidth'], image: ['fit', 'radius'], unknown: [],
 };
 export interface StyleClip { kind: ElementKind; opacity: number; props: Record<string, unknown> }
 /** Look only (never content, size, position or rotation). */

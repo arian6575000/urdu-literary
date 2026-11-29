@@ -24,12 +24,29 @@ export interface TextElement extends Base {
   /** Used when `shadow` is on: colour, blur radius and offset in design px (also how "glow" is made: offset 0, wide blur). */
   shadowColor: string; shadowBlur: number; shadowX: number; shadowY: number;
 }
+/** Two-colour linear gradient; `angle` in degrees, 0 = left -> right, 90 = top -> bottom. Replaces `fill` while set. */
+export interface Gradient { from: string; to: string; angle: number }
+/** Unit-square endpoints (objectBoundingBox) of a gradient line through the centre at `angle`. */
+export function gradientPoints(angle: number): { x1: number; y1: number; x2: number; y2: number } {
+  const t = (angle * Math.PI) / 180, dx = Math.cos(t) / 2, dy = Math.sin(t) / 2;
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return { x1: r(0.5 - dx), y1: r(0.5 - dy), x2: r(0.5 + dx), y2: r(0.5 + dy) };
+}
+export const GRADIENT_PRESETS: Gradient[] = [
+  { from: '#F6E7B4', to: '#B8860B', angle: 45 }, { from: '#E0569D', to: '#6A3DD1', angle: 90 }, { from: '#35C28F', to: '#077A7B', angle: 0 },
+  { from: '#FF7A59', to: '#FFB703', angle: 135 }, { from: '#3D9BE9', to: '#14111F', angle: 90 }, { from: '#FFFFFF', to: '#D4AF37', angle: 0 },
+];
+function sanitizeGradient(raw: unknown): Gradient | null {
+  if (!isObj(raw)) return null;
+  const from = color(raw.from, null), to = color(raw.to, null);
+  return from && to ? { from, to, angle: num(raw.angle, -360, 360, 90) } : null;
+}
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'star';
-export interface ShapeElement extends Base { kind: 'shape'; shape: ShapeKind; fill: string | null; stroke: string | null; strokeWidth: number; radius: number }
+export interface ShapeElement extends Base { kind: 'shape'; shape: ShapeKind; fill: string | null; gradient: Gradient | null; stroke: string | null; strokeWidth: number; radius: number }
 /** Horizontal line across the box (use rotation for other angles). */
 export interface LineElement extends Base { kind: 'line'; stroke: string; strokeWidth: number; dashed: boolean; arrow: boolean }
 /** Vector graphic (ornament, sticker, divider...) as SVG path data in a `viewBox` coordinate space; stays recolourable. */
-export interface SvgElement extends Base { kind: 'svg'; viewBox: [number, number]; paths: string[]; fill: string | null; stroke: string | null; strokeWidth: number }
+export interface SvgElement extends Base { kind: 'svg'; viewBox: [number, number]; paths: string[]; fill: string | null; gradient: Gradient | null; stroke: string | null; strokeWidth: number }
 export interface ImageElement extends Base { kind: 'image'; uri: string; fit: 'cover' | 'contain'; radius: number }
 /** Element written by a newer app version (or damaged): kept verbatim so nothing is silently lost, never rendered. */
 export interface UnknownElement extends Base { kind: 'unknown'; raw: unknown }
@@ -46,13 +63,13 @@ export const makeText = (o: Over<TextElement> = {}): TextElement => ({
   runs: [], vAlign: 'middle', shadowColor: 'rgba(0,0,0,0.38)', shadowBlur: 4, shadowX: 0, shadowY: 1.2, ...o,
 });
 export const makeShape = (o: Over<ShapeElement> = {}): ShapeElement => ({
-  ...base(120, 120), kind: 'shape', shape: 'rect', fill: '#B8860B', stroke: null, strokeWidth: 0, radius: 0, ...o,
+  ...base(120, 120), kind: 'shape', shape: 'rect', fill: '#B8860B', gradient: null, stroke: null, strokeWidth: 0, radius: 0, ...o,
 });
 export const makeLine = (o: Over<LineElement> = {}): LineElement => ({
   ...base(160, 12), kind: 'line', stroke: '#B8860B', strokeWidth: 2, dashed: false, arrow: false, ...o,
 });
 export const makeSvg = (o: Over<SvgElement> & Pick<SvgElement, 'paths'>): SvgElement => ({
-  ...base(100, 100), kind: 'svg', viewBox: [100, 100], fill: '#B8860B', stroke: null, strokeWidth: 0, ...o,
+  ...base(100, 100), kind: 'svg', viewBox: [100, 100], fill: '#B8860B', gradient: null, stroke: null, strokeWidth: 0, ...o,
 });
 export const makeImage = (o: Over<ImageElement> & Pick<ImageElement, 'uri'>): ImageElement => ({
   ...base(200, 200), kind: 'image', fit: 'cover', radius: 0, ...o,
@@ -92,7 +109,7 @@ export function sanitizeElement(raw: unknown): DesignElement | null {
     }
     case 'shape': return {
       ...common, kind: 'shape', shape: SHAPES.includes(raw.shape as ShapeKind) ? (raw.shape as ShapeKind) : 'rect',
-      fill: color(raw.fill, '#B8860B'), stroke: color(raw.stroke, null), strokeWidth: num(raw.strokeWidth, 0, 100, 0), radius: num(raw.radius, 0, 1000, 0),
+      fill: color(raw.fill, '#B8860B'), gradient: sanitizeGradient(raw.gradient), stroke: color(raw.stroke, null), strokeWidth: num(raw.strokeWidth, 0, 100, 0), radius: num(raw.radius, 0, 1000, 0),
     };
     case 'line': return {
       ...common, kind: 'line', stroke: color(raw.stroke, '#B8860B') ?? '#B8860B', strokeWidth: num(raw.strokeWidth, 0.5, 100, 2), dashed: raw.dashed === true, arrow: raw.arrow === true,
@@ -100,7 +117,7 @@ export function sanitizeElement(raw: unknown): DesignElement | null {
     case 'svg': {
       const vb = Array.isArray(raw.viewBox) && raw.viewBox.length === 2 ? [num(raw.viewBox[0], 1, 4000, 100), num(raw.viewBox[1], 1, 4000, 100)] as [number, number] : ([100, 100] as [number, number]);
       const paths = Array.isArray(raw.paths) ? raw.paths.filter((p): p is string => typeof p === 'string' && p.length < 20000).slice(0, 50) : [];
-      return { ...common, kind: 'svg', viewBox: vb, paths, fill: color(raw.fill, '#B8860B'), stroke: color(raw.stroke, null), strokeWidth: num(raw.strokeWidth, 0, 100, 0) };
+      return { ...common, kind: 'svg', viewBox: vb, paths, fill: color(raw.fill, '#B8860B'), gradient: sanitizeGradient(raw.gradient), stroke: color(raw.stroke, null), strokeWidth: num(raw.strokeWidth, 0, 100, 0) };
     }
     case 'image': return { ...common, kind: 'image', uri: str(raw.uri, ''), fit: raw.fit === 'contain' ? 'contain' : 'cover', radius: num(raw.radius, 0, 1000, 0) };
     case 'unknown': return { ...common, kind: 'unknown', raw: raw.raw }; // already wrapped by an earlier load: do not wrap twice
