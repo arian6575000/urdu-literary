@@ -21,7 +21,7 @@ import { ensureAllCardFonts } from '../../features/card/fontLoader';
 import { CS, type CardTab } from '../../features/card/strings';
 import { StudioPanel, type StudioTab } from '../../features/card/studio/StudioPanel';
 import { ST } from '../../features/card/studio/strings';
-import { clampPosition, snapMove } from '../../features/card/elements';
+import { moveWithSnap, type Guides } from '../../features/card/arrange';
 import type { ElementTools } from '../../features/card/ElementLayer';
 import { canvasSize, exportPixels, type ElementId } from '../../features/card/types';
 import { captureCard, saveCardToGallery, shareCardImage, type ImageFormat } from '../../services/cardExport';
@@ -88,16 +88,14 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
   const studio = !easy && studioOn;
   const [stTab, setStTab] = useState<StudioTab>('add');
   const [selEl, setSelEl] = useState<string | null>(null);
-  const [guides, setGuides] = useState<{ v: boolean; h: boolean } | undefined>(undefined);
+  const [guides, setGuides] = useState<Guides | undefined>(undefined);
   const touched = useRef(0); // web emits a click after a drag/tap on an element; it must not clear the selection
   const pickEl = useCallback((eid: string) => { touched.current = Date.now(); setSelEl(eid); setStTab('edit'); setMode((m) => (m === 'closed' ? 'half' : m)); }, []);
   const elementTools = useMemo<ElementTools | undefined>(() => {
     if (!studio) return undefined;
-    const cv = canvasSize(store.getState().design.ratio);
-    const el = (id: string) => store.getState().design.elements.find((x) => x.id === id);
     return {
       guides,
-      onMove: (id, x, y) => { const e = el(id); if (!e) return; const sn = snapMove(e, x, y, cv.w, cv.h); const p = clampPosition(e, sn.x, sn.y, cv.w, cv.h); setGuides(sn.guides); store.getState().patchElement(id, { x: p.x, y: p.y }, `${id}:move`); },
+      onMove: (id, x, y) => { const d = store.getState().design; const r = moveWithSnap(d.elements, id, x, y, canvasSize(d.ratio)); if (r.list === d.elements) return; setGuides(r.guides); store.getState().setElements(r.list, `${id}:move`); },
       onResize: (id, b) => store.getState().patchElement(id, b, `${id}:resize`),
       onRotate: (id, deg) => store.getState().patchElement(id, { rotation: deg }, `${id}:rotate`),
       onGestureEnd: () => { touched.current = Date.now(); setGuides(undefined); },
