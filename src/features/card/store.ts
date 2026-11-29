@@ -1,8 +1,9 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { mix, readableOn, contrast } from '../../utils/color';
 import { BASE_DESIGN, applyTemplate, newDesign } from './templates';
+import { remapForCanvas } from './magic';
 import { addEl, duplicateEl, groupEls, moveEl, removeEl, reorderEl, ungroupEls, updateEl, type DesignElement, type Reorder } from './elements';
-import type { BgSpec, CardDesign } from './types';
+import { canvasSize, type BgSpec, type CardDesign } from './types';
 
 /**
  * The editor's single source of truth. Every tool writes here, the preview/thumbnails/export read from here.
@@ -44,7 +45,8 @@ export function createCardStore(initial: CardDesign, now: () => number = Date.no
     };
     return {
       design: initial, past: [], future: [], savedJson: JSON.stringify(initial), lastKey: null, lastAt: 0,
-      update: (patch, key) => commit({ ...get().design, ...patch }, key),
+      // changing the canvas shape (`ratio`) re-lays out the elements to fit (magic resize), all in the SAME undo step
+      update: (patch, key) => { const d = get().design; const els = patch.ratio && patch.ratio !== d.ratio && !patch.elements ? remapForCanvas(d.elements, canvasSize(d.ratio), canvasSize(patch.ratio)) : d.elements; commit({ ...d, ...patch, elements: patch.elements ?? els }, key); },
       setBg: (bg, key) => {
         const d = get().design;
         // keep text readable: only when the new background makes it hard to read (WCAG large-text 3:1)
