@@ -22,7 +22,7 @@ assert.equal(looks.size, 8);
 // ---- dimensions
 assert.deepEqual(canvasSize('1:1'), { w: 360, h: 360 }); assert.deepEqual(canvasSize('4:5'), { w: 360, h: 450 }); assert.deepEqual(canvasSize('9:16'), { w: 360, h: 640 });
 assert.deepEqual(exportPixels('1:1'), { w: 1080, h: 1080 }); assert.deepEqual(exportPixels('4:5'), { w: 1080, h: 1350 }); assert.deepEqual(exportPixels('9:16'), { w: 1080, h: 1920 });
-assert.equal(RATIOS.length, 4);
+assert.equal(RATIOS.length, 5);
 
 // ---- store: single source of truth, undo / redo, coalescing
 let clock = 1000;
