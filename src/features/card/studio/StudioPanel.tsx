@@ -7,6 +7,7 @@ import { pickCardImage } from '../../../services/cardExport';
 import { confirmDialog, toast } from '../../../stores/ui';
 import { hexToHsv, normalizeHex, withAlpha } from '../../../utils/color';
 import { excerpt } from '../../../utils/text';
+import { alignEls, copyStyle, distributeEls, pasteStyle, type AlignMode, type StyleClip } from '../arrange';
 import { useCard, useCardApi } from '../context';
 import { centerH, centerV, makeImage, makeLine, makeShape, makeSvg, makeText, type DesignElement, type ShapeKind } from '../elements';
 import { CARD_FONTS } from '../fonts';
@@ -17,6 +18,8 @@ import { ORNAMENTS, type Ornament } from './assets';
 import { ST } from './strings';
 
 export type StudioTab = 'add' | 'edit' | 'layers';
+/** Style copied with «انداز کاپی»; lives for the session, shared by every element. */
+let styleClip: StyleClip | null = null;
 interface Props { tab: StudioTab; setTab: (t: StudioTab) => void; selId: string | null; setSelId: (id: string | null) => void; height: number }
 
 const PALETTE = ['#1B1730', '#3B2A1A', '#FFFFFF', '#F6E7B4', '#D4AF37', '#B8860B', '#C2255C', '#E0569D', '#6A3DD1', '#3D9BE9', '#077A7B', '#35C28F', '#FFB703', '#FF7A59', '#7A1F3D', '#14111F'];
@@ -200,6 +203,17 @@ function EditTab({ selId, setSelId }: { selId: string | null; setSelId: (id: str
             <Chip label={ST.act.front} icon="arrow-up-circle-outline" onPress={() => api.reorderElement(el.id, 'front')} />
             <Chip label={ST.act.back} icon="arrow-down-circle-outline" onPress={() => api.reorderElement(el.id, 'back')} />
           </Row>
+          <UText size={14} color={c.muted} spacing={1.5}>{ST.ma.nudge}</UText>
+          <Row wrap gap={8}>
+            <Chip label="" icon="chevron-back" onPress={() => patch({ x: el.x - 1 }, 'nudge')} />
+            <Chip label="" icon="chevron-forward" onPress={() => patch({ x: el.x + 1 }, 'nudge')} />
+            <Chip label="" icon="chevron-up" onPress={() => patch({ y: el.y - 1 }, 'nudge')} />
+            <Chip label="" icon="chevron-down" onPress={() => patch({ y: el.y + 1 }, 'nudge')} />
+          </Row>
+          <Row wrap gap={8}>
+            <Chip label={ST.ma.copyStyle} icon="copy-outline" onPress={() => { styleClip = copyStyle(el); toast(ST.ma.copied); }} />
+            <Chip label={ST.ma.pasteStyle} icon="color-fill-outline" onPress={() => { if (!styleClip) { toast(ST.ma.noClip, 'error'); return; } const p = pasteStyle(el, styleClip); if (p) patch(p); else toast(ST.ma.nothing, 'error'); }} />
+          </Row>
           <Muted>{`${idx + 1} / ${elements.length}`}</Muted>
         </>
       ) : null}
@@ -317,15 +331,51 @@ function LayersTab({ selId, setSelId, setTab }: { selId: string | null; setSelId
   const { c } = useTheme();
   const api = useCardApi();
   const elements = useCard((s) => s.design.elements);
+  const ratio = useCard((s) => s.design.ratio);
+  const cv = canvasSize(ratio);
+  const [multi, setMulti] = useState(false);
+  const [raw, setRaw] = useState<string[]>([]);
+  const picked = React.useMemo(() => raw.filter((id) => elements.some((e) => e.id === id)), [raw, elements]);
   const rows = elements.slice().reverse(); // top of the list = front of the canvas
+  const togglePick = (id: string) => setRaw((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const set = (list: DesignElement[]) => api.setElements(list);
+  const groups = Array.from(new Set(elements.filter((e) => picked.includes(e.id) && e.groupId).map((e) => e.groupId as string)));
+  const hasLocked = elements.some((e) => picked.includes(e.id) && e.locked);
+  const aligns: { id: AlignMode; label: string; icon: IconName }[] = [
+    { id: 'left', label: ST.ma.left, icon: 'arrow-back-outline' }, { id: 'centerH', label: ST.ma.centerH, icon: 'swap-horizontal-outline' }, { id: 'right', label: ST.ma.right, icon: 'arrow-forward-outline' },
+    { id: 'top', label: ST.ma.top, icon: 'arrow-up-outline' }, { id: 'middleV', label: ST.ma.middleV, icon: 'swap-vertical-outline' }, { id: 'bottom', label: ST.ma.bottom, icon: 'arrow-down-outline' },
+  ];
+  const del = async () => { if (await confirmDialog(ST.deleteAsk, { danger: true, okLabel: ST.act.delete })) { set(elements.filter((e) => !picked.includes(e.id) || e.locked)); setRaw([]); } };
   return (
     <>
+      <Row wrap gap={8}>
+        <Chip label={ST.ma.multi} icon="checkbox-outline" active={multi} onPress={() => { setMulti((m) => !m); setRaw([]); }} />
+        {multi && picked.length ? <Muted>{`${ST.ma.picked}: ${picked.length}`}</Muted> : null}
+      </Row>
+      {multi ? <Muted>{ST.ma.multiHint}</Muted> : null}
+      {multi && picked.length ? (
+        <View style={{ gap: 8, borderRadius: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.surfaceAlt, padding: 10 }}>
+          <UText size={14} color={c.muted} spacing={1.5}>{ST.ma.align}</UText>
+          <Row wrap gap={8}>{aligns.map((a) => <Chip key={a.id} label={a.label} icon={a.icon} onPress={() => set(alignEls(elements, picked, a.id, cv))} />)}</Row>
+          <Row wrap gap={8}>
+            <Chip label={ST.ma.distH} icon="ellipsis-horizontal" onPress={() => { if (picked.length < 3) { toast(ST.ma.needThree, 'error'); return; } set(distributeEls(elements, picked, 'h')); }} />
+            <Chip label={ST.ma.distV} icon="ellipsis-vertical" onPress={() => { if (picked.length < 3) { toast(ST.ma.needThree, 'error'); return; } set(distributeEls(elements, picked, 'v')); }} />
+          </Row>
+          <Row wrap gap={8}>
+            <Chip label={ST.ma.group} icon="link-outline" onPress={() => { if (picked.length < 2) { toast(ST.ma.needTwo, 'error'); return; } api.groupElements(picked); }} />
+            {groups.length ? <Chip label={ST.ma.ungroup} icon="unlink-outline" onPress={() => groups.forEach((g) => api.ungroupElements(g))} /> : null}
+            <Chip label={ST.ma.del} icon="trash-outline" tone={c.danger} onPress={del} />
+          </Row>
+          {hasLocked ? <Muted>{ST.ma.lockedSkip}</Muted> : null}
+        </View>
+      ) : null}
       {rows.length === 0 ? <Muted center>{ST.layers.empty}</Muted> : <Muted>{ST.layers.hint}</Muted>}
       {rows.map((e) => {
-        const on = e.id === selId; const i = elements.findIndex((x) => x.id === e.id);
+        const on = multi ? picked.includes(e.id) : e.id === selId; const i = elements.findIndex((x) => x.id === e.id);
         return (
           <View key={e.id} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 2, borderRadius: 14, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface, paddingHorizontal: 6, opacity: e.visible ? 1 : 0.55 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={elLabel(e)} onPress={() => { setSelId(e.id); setTab('edit'); }} style={{ flex: 1, minHeight: 52, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 6 }}>
+            <Pressable accessibilityRole={multi ? 'checkbox' : 'button'} accessibilityState={multi ? { checked: on } : undefined} accessibilityLabel={elLabel(e)} onPress={() => { if (multi) togglePick(e.id); else { setSelId(e.id); setTab('edit'); } }} style={{ flex: 1, minHeight: 52, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 6 }}>
+              {multi ? <Icon name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? c.primary : c.muted} /> : null}
               <Icon name={KIND_ICON[e.kind]} size={20} color={c.primary} />
               <View style={{ flex: 1 }}><UText size={14} lines={1} spacing={1.6}>{elLabel(e)}</UText></View>
               {e.groupId ? <Icon name="link-outline" size={14} color={c.muted} /> : null}

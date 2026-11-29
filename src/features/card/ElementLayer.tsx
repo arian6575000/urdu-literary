@@ -3,6 +3,7 @@ import { Image, PanResponder, Text, View } from 'react-native';
 import Svg, { Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { fontFamily } from './fonts';
 import { renderable, resizeFromCorner, rotationFromHandle, starPoints, type DesignElement } from './elements';
+import type { Guides } from './arrange';
 import { runSegments } from './runs';
 import { resolveShadow } from './textStudio';
 
@@ -18,8 +19,8 @@ export interface ElementTools {
   onRotate?: (id: string, deg: number) => void;
   /** A drag / resize / rotate finished (clear guides, etc.). */
   onGestureEnd?: () => void;
-  /** Centre guides to draw while snapping. */
-  guides?: { v: boolean; h: boolean };
+  /** Snap guide lines to draw while dragging (design px): vertical lines at `x`, horizontal lines at `y`. */
+  guides?: Guides;
 }
 interface Props { elements: DesignElement[]; scale: number; selectedId?: string | null; onSelect?: (id: string) => void; tools?: ElementTools }
 
@@ -33,8 +34,8 @@ export const ElementLayer = React.memo(function ElementLayer({ elements, scale, 
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
       {list.map((e) => <ElementView key={e.id} e={e} scale={scale} selected={selectedId === e.id} onSelect={onSelect} tools={tools} />)}
       {sel && onSelect && !sel.locked && tools?.onResize ? <Handles e={sel} scale={scale} tools={tools} /> : null}
-      {g?.v ? <View pointerEvents="none" style={{ position: 'absolute', left: '50%', marginLeft: -0.5, top: 0, bottom: 0, width: 1, backgroundColor: GUIDE }} /> : null}
-      {g?.h ? <View pointerEvents="none" style={{ position: 'absolute', top: '50%', marginTop: -0.5, left: 0, right: 0, height: 1, backgroundColor: GUIDE }} /> : null}
+      {g?.x.map((x) => <View key={`gx${x}`} pointerEvents="none" style={{ position: 'absolute', left: x * scale - 0.5, top: 0, bottom: 0, width: 1, backgroundColor: GUIDE }} />)}
+      {g?.y.map((y) => <View key={`gy${y}`} pointerEvents="none" style={{ position: 'absolute', top: y * scale - 0.5, left: 0, right: 0, height: 1, backgroundColor: GUIDE }} />)}
     </View>
   );
 });
