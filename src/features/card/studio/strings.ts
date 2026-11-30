@@ -20,7 +20,7 @@ export const ST = {
     vAlign: 'عمودی ترتیب', top: 'اوپر', middle: 'درمیان', bottom: 'نیچے',
     wordsHint: 'جن الفاظ کا انداز بدلنا ہے انہیں چھوئیں، پھر رنگ، سائز یا خط منتخب کریں۔', wordsNone: 'پہلے کوئی لفظ منتخب کریں۔', selAll: 'سب منتخب', selNone: 'انتخاب ختم',
     size: 'لفظ کا سائز', underline: 'خط کشیدہ', clear: 'انداز صاف', quick: 'فوری انداز', aerabDim: 'اعراب مدھم', aerabPlain: 'اعراب عام', firstBig: 'پہلا لفظ بڑا',
-    effectsTitle: 'سایہ اور چمک', none: 'کوئی نہیں', soft: 'نرم سایہ', hard: 'گہرا سایہ', glow: 'چمک', shadowColor: 'سائے کا رنگ', blur: 'دھندلاہٹ', offX: 'افقی فاصلہ', offY: 'عمودی فاصلہ',
+    presets: 'تیار انداز', effectsTitle: 'سایہ اور چمک', none: 'کوئی نہیں', soft: 'نرم سایہ', hard: 'گہرا سایہ', glow: 'چمک', shadowColor: 'سائے کا رنگ', blur: 'دھندلاہٹ', offX: 'افقی فاصلہ', offY: 'عمودی فاصلہ',
   },
   ma: {
     multi: 'متعدد انتخاب', multiHint: 'کئی پرتیں چن کر انہیں ایک ساتھ ترتیب دیں', picked: 'منتخب', align: 'ترتیب',
