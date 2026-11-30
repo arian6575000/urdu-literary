@@ -1,8 +1,8 @@
 import React, { useRef } from 'react';
 import { Image, PanResponder, Text, View } from 'react-native';
-import Svg, { Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Line, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { fontFamily } from './fonts';
-import { renderable, resizeFromCorner, rotationFromHandle, starPoints, type DesignElement } from './elements';
+import { gradientPoints, renderable, resizeFromCorner, rotationFromHandle, starPoints, type DesignElement, type Gradient } from './elements';
 import type { Guides } from './arrange';
 import { runSegments } from './runs';
 import { resolveShadow } from './textStudio';
@@ -39,6 +39,12 @@ export const ElementLayer = React.memo(function ElementLayer({ elements, scale, 
     </View>
   );
 });
+
+/** SVG gradient definition; the element id keeps ids unique when several gradient shapes share one card. */
+function GradDef({ id, g }: { id: string; g: Gradient }) {
+  const p = gradientPoints(g.angle);
+  return <Defs><LinearGradient id={id} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2}><Stop offset="0" stopColor={g.from} /><Stop offset="1" stopColor={g.to} /></LinearGradient></Defs>;
+}
 
 type Live = { e: DesignElement; scale: number; selected: boolean; onSelect?: (id: string) => void; tools?: ElementTools };
 
@@ -88,9 +94,10 @@ const ElementView = React.memo(function ElementView({ e, scale, selected, onSele
       );
     }
     case 'shape': {
-      const sw = e.strokeWidth, half = sw / 2, fill = e.fill ?? 'none', stroke = e.stroke ?? undefined;
+      const sw = e.strokeWidth, half = sw / 2, fill = e.gradient ? `url(#g${e.id})` : e.fill ?? 'none', stroke = e.stroke ?? undefined;
       return wrap(
         <Svg pointerEvents="none" width={u(e.w)} height={u(e.h)} viewBox={`0 0 ${e.w} ${e.h}`}>
+          {e.gradient ? <GradDef id={`g${e.id}`} g={e.gradient} /> : null}
           {e.shape === 'rect' ? <Rect x={half} y={half} width={Math.max(0, e.w - sw)} height={Math.max(0, e.h - sw)} rx={e.radius} fill={fill} stroke={stroke} strokeWidth={sw} /> : null}
           {e.shape === 'ellipse' ? <Ellipse cx={e.w / 2} cy={e.h / 2} rx={Math.max(0, e.w / 2 - half)} ry={Math.max(0, e.h / 2 - half)} fill={fill} stroke={stroke} strokeWidth={sw} /> : null}
           {e.shape === 'triangle' ? <Polygon points={`${e.w / 2},${half} ${e.w - half},${e.h - half} ${half},${e.h - half}`} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" /> : null}
@@ -111,7 +118,8 @@ const ElementView = React.memo(function ElementView({ e, scale, selected, onSele
     case 'svg':
       return wrap(
         <Svg pointerEvents="none" width={u(e.w)} height={u(e.h)} viewBox={`0 0 ${e.viewBox[0]} ${e.viewBox[1]}`}>
-          {e.paths.map((d, i) => <Path key={i} d={d} fill={e.fill ?? 'none'} stroke={e.stroke ?? undefined} strokeWidth={e.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />)}
+          {e.gradient ? <GradDef id={`g${e.id}`} g={e.gradient} /> : null}
+          {e.paths.map((d, i) => <Path key={i} d={d} fill={e.gradient ? `url(#g${e.id})` : e.fill ?? 'none'} stroke={e.stroke ?? undefined} strokeWidth={e.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />)}
         </Svg>,
       );
     case 'image':
