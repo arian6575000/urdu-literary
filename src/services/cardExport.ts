@@ -5,15 +5,25 @@ import { captureRef } from 'react-native-view-shot';
 import { logExport } from '../database/repositories/settings';
 import { shareImageFile } from './exporter';
 import { exportPixels, type Ratio } from '../features/card/types';
+import { pdfPageHtml, pdfPageSize, pdfPixels } from '../features/card/pdfPage';
+import * as Print from 'expo-print';
 
-export type ImageFormat = 'png' | 'jpg';
+export type ImageFormat = 'png' | 'jpg' | 'pdf';
 
 /** Capture the (unscaled, off-screen) export canvas at full resolution: 1080 px wide, height from the ratio. */
 export async function captureCard(ref: Parameters<typeof captureRef>[0], ratio: Ratio, fmt: ImageFormat): Promise<string> {
-  const { w, h } = exportPixels(ratio);
-  return captureRef(ref, { format: fmt === 'png' ? 'png' : 'jpg', quality: 1, width: w, height: h, result: 'tmpfile' });
+  const { w, h } = fmt === 'pdf' ? pdfPixels(ratio) : exportPixels(ratio);
+  return captureRef(ref, { format: fmt === 'png' ? 'png' : 'jpg', quality: fmt === 'pdf' ? 0.92 : 1, width: w, height: h, result: 'tmpfile' });
 }
-export const shareCardImage = (uri: string, fmt: ImageFormat) => shareImageFile(uri, fmt === 'png' ? 'image/png' : 'image/jpeg');
+export const shareCardImage = (uri: string, fmt: ImageFormat) => (fmt === 'pdf' ? shareImageFile(uri, 'application/pdf') : shareImageFile(uri, fmt === 'png' ? 'image/png' : 'image/jpeg'));
+
+/** Wrap a captured card image (jpg) in a one-page PDF; A4 cards give a real A4 sheet ready to print. Returns the pdf uri. */
+export async function cardImageToPdf(imageUri: string, ratio: Ratio): Promise<string> {
+  const b64 = await new File(imageUri).base64();
+  const size = pdfPageSize(ratio);
+  const r = await Print.printToFileAsync({ html: pdfPageHtml(`data:image/jpeg;base64,${b64}`, size), width: size.width, height: size.height });
+  return r.uri;
+}
 
 /** Returns true when saved. Asks for "add photos only" permission the first time. */
 export async function saveCardToGallery(uri: string): Promise<'ok' | 'denied'> {
