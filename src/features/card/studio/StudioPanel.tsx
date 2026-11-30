@@ -12,6 +12,7 @@ import { useCard, useCardApi } from '../context';
 import { GRADIENT_PRESETS, centerH, centerV, makeImage, makeLine, makeShape, makeSvg, makeText, type DesignElement, type Gradient, type ShapeKind } from '../elements';
 import { CARD_FONTS } from '../fonts';
 import { adjustRunsForEdit, aerabSpans, restyle, runSegments, wordSpans, type RunPatch, type RunStyle } from '../runs';
+import { TEXT_PRESETS, presetPatch } from '../presets';
 import { SHADOW_PRESETS, makeSherElements, splitCouplets } from '../textStudio';
 import { canvasSize } from '../types';
 import { ORNAMENTS, type Ornament } from './assets';
@@ -300,6 +301,8 @@ function EffectsEditor({ el, patch }: { el: TextEl; patch: PatchFn }) {
   const preset = (sp: { color: string; blur: number; x: number; y: number }) => patch({ shadow: true, shadowColor: sp.color, shadowBlur: sp.blur, shadowX: sp.x, shadowY: sp.y });
   return (
     <>
+      <UText size={15} color={c.primary} spacing={1.6}>{ST.tx.presets}</UText>
+      <HScroll>{TEXT_PRESETS.map((p) => <Chip key={p.id} label={p.name} onPress={() => { const pp = presetPatch(p.id); if (pp) patch(pp); }} />)}</HScroll>
       <UText size={15} color={c.primary} spacing={1.6}>{ST.tx.effectsTitle}</UText>
       <HScroll>
         <Chip label={ST.tx.none} active={!el.shadow} onPress={() => patch({ shadow: false })} />
