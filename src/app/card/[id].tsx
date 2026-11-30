@@ -25,6 +25,8 @@ import { moveWithSnap, type Guides } from '../../features/card/arrange';
 import type { ElementTools } from '../../features/card/ElementLayer';
 import { canvasSize, exportPixels, type ElementId } from '../../features/card/types';
 import { pdfPixels } from '../../features/card/pdfPage';
+import { DRAFT_DELAY, DRAFT_TXT, offerDraft } from '../../features/card/draft';
+import { clearCardDraft, readCardDraft, writeCardDraft } from '../../services/cardDraft';
 import { captureCard, cardImageToPdf, saveCardToGallery, shareCardImage, type ImageFormat } from '../../services/cardExport';
 
 const TABS: { id: CardTab; label: string; icon: IconName }[] = [
@@ -50,8 +52,14 @@ export default function CardEditor() {
         if (!alive) return;
         if (!w) { setFailed(true); return; }
         const first = splitCouplets(w.content).slice(0, 2).map((b) => b.join('\n')).join('\n\n') || w.content.slice(0, 200);
-        const init = saved ?? newDesign({ text: first, title: w.title, poet: authorOf(w) });
-        setStore(createCardStore({ ...BASE_DESIGN, ...init }));
+        const init = { ...BASE_DESIGN, ...(saved ?? newDesign({ text: first, title: w.title, poet: authorOf(w) })) };
+        // unsaved work left by a crash / killed app is offered back (never applied silently)
+        const draft = await readCardDraft(id);
+        let start = init;
+        if (offerDraft(init, draft)) { if (await confirmDialog(DRAFT_TXT.ask, { okLabel: DRAFT_TXT.restore })) start = { ...BASE_DESIGN, ...draft! }; else clearCardDraft(id); }
+        else if (draft) clearCardDraft(id);
+        if (!alive) return;
+        setStore(createCardStore(start, Date.now, init)); // `init` = what is saved, so a restored draft counts as unsaved
       } catch { if (alive) setFailed(true); }
     })();
     return () => { alive = false; };
@@ -109,10 +117,16 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
   useEffect(() => (nav as any).addListener('beforeRemove', (e: any) => {
     if (bypass.current || !isDirty(store.getState())) return;
     e.preventDefault();
-    confirmDialog(CS.discard, { danger: true, okLabel: CS.leave }).then((ok) => { if (ok) { bypass.current = true; nav.dispatch(e.data.action); } });
-  }), [nav, store]);
+    confirmDialog(CS.discard, { danger: true, okLabel: CS.leave }).then((ok) => { if (ok) { bypass.current = true; clearCardDraft(id); nav.dispatch(e.data.action); } });
+  }), [nav, store, id]);
 
-  const save = useCallback(async () => { await saveCardDesign(id, store.getState().design); store.getState().markSaved(); toast(CS.saved, 'ok'); }, [id, store]);
+  const save = useCallback(async () => { await saveCardDesign(id, store.getState().design); store.getState().markSaved(); clearCardDraft(id); toast(CS.saved, 'ok'); }, [id, store]);
+  // autosave: copy unsaved work to a draft file shortly after every change; the saved design itself is only written by "save"
+  useEffect(() => {
+    if (!dirty) { clearCardDraft(id); return; } // back to the saved state (undo / save): a stale draft must not be offered later
+    const t = setTimeout(() => { writeCardDraft(id, store.getState().design); }, DRAFT_DELAY);
+    return () => clearTimeout(t);
+  }, [design, dirty, id, store]);
 
   const { w: cw, h: ch } = canvasSize(design.ratio);
   const pad = 16;
