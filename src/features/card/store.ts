@@ -36,7 +36,8 @@ const HISTORY = 80, WINDOW = 1500;
 /** Mid colour of a background (used to keep text readable). */
 export const bgMid = (bg: BgSpec) => (bg.kind === 'solid' ? bg.color : mix(bg.from, bg.to, 0.5));
 
-export function createCardStore(initial: CardDesign, now: () => number = Date.now): CardStore {
+/** `saved` = the design as last persisted (defaults to `initial`); passing a different `initial` opens the editor already dirty, e.g. a restored draft. */
+export function createCardStore(initial: CardDesign, now: () => number = Date.now, saved: CardDesign = initial): CardStore {
   return createStore<CardState>((set, get) => {
     const commit = (next: CardDesign, key?: string) => {
       const s = get(); const t = now();
@@ -44,7 +45,7 @@ export function createCardStore(initial: CardDesign, now: () => number = Date.no
       set({ design: next, past: merge ? s.past : [...s.past, s.design].slice(-HISTORY), future: [], lastKey: key ?? null, lastAt: t });
     };
     return {
-      design: initial, past: [], future: [], savedJson: JSON.stringify(initial), lastKey: null, lastAt: 0,
+      design: initial, past: [], future: [], savedJson: JSON.stringify(saved), lastKey: null, lastAt: 0,
       // changing the canvas shape (`ratio`) re-lays out the elements to fit (magic resize), all in the SAME undo step
       update: (patch, key) => { const d = get().design; const els = patch.ratio && patch.ratio !== d.ratio && !patch.elements ? remapForCanvas(d.elements, canvasSize(d.ratio), canvasSize(patch.ratio)) : d.elements; commit({ ...d, ...patch, elements: patch.elements ?? els }, key); },
       setBg: (bg, key) => {
