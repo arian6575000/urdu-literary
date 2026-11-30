@@ -15,6 +15,8 @@ export interface CardState {
   setBg(bg: BgSpec, key?: string): void;
   setTemplate(id: string): void;
   resetDesign(): void;
+  /** Replace the whole design as one undoable step (restore an older version). */
+  setDesign(d: CardDesign): void;
   /** Scene-graph edits (all undoable; edits sharing a `key` coalesce like sliders). Locked elements ignore everything except lock/visible/name. */
   addElement(el: DesignElement): void;
   /** Several elements as ONE undo step (e.g. the two misras of a sher). */
@@ -55,6 +57,7 @@ export function createCardStore(initial: CardDesign, now: () => number = Date.no
         commit({ ...d, bg, textColor }, key);
       },
       setTemplate: (id) => commit(applyTemplate(get().design, id)),
+      setDesign: (d) => { if (JSON.stringify(d) !== JSON.stringify(get().design)) commit(d); },
       resetDesign: () => { const d = get().design; commit({ ...newDesign({ text: d.text, title: d.title, poet: d.poet }), elements: d.elements }); }, // the look resets, the user's own elements stay
       addElement: (el) => { const d = get().design; const els = addEl(d.elements, el); if (els !== d.elements) commit({ ...d, elements: els }); },
       addElements: (els) => { const d = get().design; let list = d.elements; for (const el of els) list = addEl(list, el); if (list !== d.elements) commit({ ...d, elements: list }); },
