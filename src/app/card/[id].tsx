@@ -24,7 +24,8 @@ import { ST } from '../../features/card/studio/strings';
 import { moveWithSnap, type Guides } from '../../features/card/arrange';
 import type { ElementTools } from '../../features/card/ElementLayer';
 import { canvasSize, exportPixels, type ElementId } from '../../features/card/types';
-import { captureCard, saveCardToGallery, shareCardImage, type ImageFormat } from '../../services/cardExport';
+import { pdfPixels } from '../../features/card/pdfPage';
+import { captureCard, cardImageToPdf, saveCardToGallery, shareCardImage, type ImageFormat } from '../../services/cardExport';
 
 const TABS: { id: CardTab; label: string; icon: IconName }[] = [
   { id: 'text', label: CS.tText, icon: 'text' }, { id: 'design', label: CS.tDesign, icon: 'grid-outline' }, { id: 'color', label: CS.tColor, icon: 'color-palette-outline' },
@@ -127,8 +128,10 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
     try {
       await new Promise<void>((res) => { readyRes.current = res; setExporting(true); setTimeout(res, 4000); });
       await new Promise((r) => setTimeout(r, 250));
-      const uri = await captureCard(exportRef, design.ratio, fmt);
-      if (kind === 'share') await shareCardImage(uri, fmt);
+      const f: ImageFormat = kind === 'gallery' && fmt === 'pdf' ? 'png' : fmt; // a PDF cannot go to the photo gallery
+      let uri = await captureCard(exportRef, design.ratio, f);
+      if (f === 'pdf') uri = await cardImageToPdf(uri, design.ratio);
+      if (kind === 'share' || f === 'pdf') await shareCardImage(uri, f);
       else { const r = await saveCardToGallery(uri); toast(r === 'ok' ? CS.galleryOk : CS.galleryDenied, r === 'ok' ? 'ok' : 'error'); }
     } catch (e: any) { toast(e?.message === 'sharing-unavailable' ? 'اس فون پر شیئرنگ دستیاب نہیں' : CS.expFail, 'error'); }
     finally { setExporting(false); setBusy(null); }
@@ -237,10 +240,10 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
 
       <Sheet visible={showExport} onClose={() => !busy && setShowExport(false)} title={CS.export}>
         <Muted>{CS.format}</Muted>
-        <Row gap={8}><Chip label="PNG" active={fmt === 'png'} onPress={() => setFmt('png')} /><Chip label="JPG" active={fmt === 'jpg'} onPress={() => setFmt('jpg')} /></Row>
-        <Muted>{`${CS.resolution}: ${urduDigits(exportPixels(design.ratio).w)} × ${urduDigits(exportPixels(design.ratio).h)}`}</Muted>
+        <Row gap={8}><Chip label="PNG" active={fmt === 'png'} onPress={() => setFmt('png')} /><Chip label="JPG" active={fmt === 'jpg'} onPress={() => setFmt('jpg')} /><Chip label="PDF" active={fmt === 'pdf'} onPress={() => setFmt('pdf')} /></Row>
+        <Muted>{`${CS.resolution}: ${urduDigits((fmt === 'pdf' ? pdfPixels(design.ratio) : exportPixels(design.ratio)).w)} × ${urduDigits((fmt === 'pdf' ? pdfPixels(design.ratio) : exportPixels(design.ratio)).h)}`}</Muted>
         <Button icon="share-social-outline" label={CS.share} loading={busy === 'share'} disabled={!!busy} onPress={() => run('share')} />
-        <Button variant="teal" icon="download-outline" label={CS.gallery} loading={busy === 'gallery'} disabled={!!busy} onPress={() => run('gallery')} />
+        {fmt === 'pdf' ? null : <Button variant="teal" icon="download-outline" label={CS.gallery} loading={busy === 'gallery'} disabled={!!busy} onPress={() => run('gallery')} />}
         {busy ? <Muted center>{CS.exporting}</Muted> : null}
       </Sheet>
 
