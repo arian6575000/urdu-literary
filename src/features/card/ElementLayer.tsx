@@ -56,7 +56,7 @@ const ElementView = React.memo(function ElementView({ e, scale, selected, onSele
   // body: tap selects; once selected, dragging moves (so scrolling / first touches never move things by accident)
   const body = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => !!live.current.onSelect,
-    onPanResponderTerminationRequest: () => false,
+    onPanResponderTerminationRequest: (ev) => (ev.nativeEvent.touches?.length ?? 0) >= 2, // a second finger hands the gesture to the pinch-zoom viewport
     onPanResponderGrant: () => { const { e: el } = live.current; start.current = { x: el.x, y: el.y, w: el.w, h: el.h, moved: false }; },
     onPanResponderMove: (_ev, g) => {
       const L = live.current; if (!L.selected || L.e.locked || !L.tools?.onMove) return;
