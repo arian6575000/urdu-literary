@@ -27,6 +27,11 @@ import { canvasSize, exportPixels, type ElementId } from '../../features/card/ty
 import { pdfPixels } from '../../features/card/pdfPage';
 import { DRAFT_DELAY, DRAFT_TXT, offerDraft } from '../../features/card/draft';
 import { clearCardDraft, readCardDraft, writeCardDraft } from '../../services/cardDraft';
+import { VT } from '../../features/card/versions';
+import { Viewport } from '../../features/card/Viewport';
+import { FloatingToolbar } from '../../features/card/FloatingToolbar';
+import { VersionsSheet } from '../../features/card/VersionsSheet';
+import { recordVersion } from '../../services/cardVersions';
 import { captureCard, cardImageToPdf, saveCardToGallery, shareCardImage, type ImageFormat } from '../../services/cardExport';
 
 const TABS: { id: CardTab; label: string; icon: IconName }[] = [
@@ -81,10 +86,12 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
   const dirty = useStore(store, isDirty);
   const [tab, setTab] = useState<CardTab>('text');
   const [mode, setMode] = useState<PanelMode>('half');
-  const [zoom, setZoom] = useState(false);
+  const [zoomM, setZoomM] = useState(1);
+  const [zoomReset, setZoomReset] = useState(0); // bump to snap the viewport back to "fit"
   const [sel, setSel] = useState<ElementId | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [showExport, setShowExport] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const [fmt, setFmt] = useState<ImageFormat>('png');
   const [busy, setBusy] = useState<null | 'share' | 'gallery'>(null);
   const [exporting, setExporting] = useState(false);
@@ -120,7 +127,7 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
     confirmDialog(CS.discard, { danger: true, okLabel: CS.leave }).then((ok) => { if (ok) { bypass.current = true; clearCardDraft(id); nav.dispatch(e.data.action); } });
   }), [nav, store, id]);
 
-  const save = useCallback(async () => { await saveCardDesign(id, store.getState().design); store.getState().markSaved(); clearCardDraft(id); toast(CS.saved, 'ok'); }, [id, store]);
+  const save = useCallback(async () => { await saveCardDesign(id, store.getState().design); store.getState().markSaved(); clearCardDraft(id); recordVersion(id, store.getState().design); toast(CS.saved, 'ok'); }, [id, store]);
   // autosave: copy unsaved work to a draft file shortly after every change; the saved design itself is only written by "save"
   useEffect(() => {
     if (!dirty) { clearCardDraft(id); return; } // back to the saved state (undo / save): a stale draft must not be offered later
@@ -131,7 +138,6 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
   const { w: cw, h: ch } = canvasSize(design.ratio);
   const pad = 16;
   const fit = box.w > 0 ? Math.max(0.2, Math.min((box.w - pad * 2) / cw, (box.h - pad * 2) / ch, 2.4)) : 1;
-  const scale = zoom ? Math.min(fit * 1.8, 3.2) : fit;
 
   const panelH = mode === 'closed' ? 0 : mode === 'half' ? Math.max(200, Math.min(0.36 * H, 330)) : Math.max(300, 0.62 * H);
   const onSelect = useCallback((e: ElementId) => { if (easy) { setStep(e === 'bg' ? 2 : 1); return; } setSel(e); setTab(TAB_OF[e]); setMode((m) => (m === 'closed' ? 'half' : m)); }, [easy]);
@@ -151,25 +157,24 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
     finally { setExporting(false); setBusy(null); }
   };
 
+  const selElement = studio && selEl ? design.elements.find((e) => e.id === selEl) : undefined;
+  const deselect = () => { if (Date.now() - touched.current < 400) return; setSel(null); setSelEl(null); };
   const preview = (
     <View style={{ flex: 1, backgroundColor: c.surfaceAlt }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {box.w > 0 ? (
-        zoom ? (
-          <ScrollView contentContainerStyle={{ padding: pad, alignItems: 'center', justifyContent: 'center', minHeight: box.h }} showsVerticalScrollIndicator={false}>
-            <ScrollView horizontal contentContainerStyle={{ minWidth: box.w - pad * 2, alignItems: 'center', justifyContent: 'center' }} showsHorizontalScrollIndicator={false}>
-              <CardCanvas design={design} scale={scale} selected={studio ? null : sel} onSelect={studio ? undefined : onSelect} selectedElement={studio ? selEl : null} onSelectElement={studio ? pickEl : undefined} elementTools={elementTools} />
-            </ScrollView>
-          </ScrollView>
-        ) : (
-          <Pressable style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onPress={() => { if (Date.now() - touched.current < 400) return; setSel(null); setSelEl(null); }} accessibilityLabel={CS.editHint}>
-            <View style={{ shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6, borderRadius: design.radius * scale }}>
-              <CardCanvas design={design} scale={scale} selected={studio ? null : sel} onSelect={studio ? undefined : onSelect} selectedElement={studio ? selEl : null} onSelectElement={studio ? pickEl : undefined} elementTools={elementTools} />
-            </View>
-          </Pressable>
-        )
+        <Pressable style={{ flex: 1 }} onPress={deselect} accessibilityLabel={CS.editHint}>
+          <Viewport box={box} fit={fit} design={{ w: cw, h: ch }} resetKey={`${design.ratio}:${zoomReset}`} onZoomChange={setZoomM}
+            overlay={(api) => (selElement && !api.gesturing ? <FloatingToolbar el={selElement} api={api} box={box} store={store} onEdit={() => { setStTab('edit'); setMode((m) => (m === 'closed' ? 'half' : m)); }} onRemoved={() => setSelEl(null)} /> : null)}>
+            {(scale) => (
+              <View style={{ shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6, borderRadius: design.radius * scale }}>
+                <CardCanvas design={design} scale={scale} selected={studio ? null : sel} onSelect={studio ? undefined : onSelect} selectedElement={studio ? selEl : null} onSelectElement={studio ? pickEl : undefined} elementTools={elementTools} />
+              </View>
+            )}
+          </Viewport>
+        </Pressable>
       ) : null}
       {easy || studio ? null : <View style={{ position: 'absolute', bottom: 8, alignSelf: 'center', backgroundColor: c.scrim, borderRadius: RADII.pill, paddingHorizontal: 12 }}><UText size={11} color="#FFFFFF" spacing={1.5}>{studio || sel ? '' : CS.editHint}</UText></View>}
-      {easy ? null : <View style={{ position: 'absolute', top: 6, left: 8 }}><IconButton icon={zoom ? 'contract-outline' : 'expand-outline'} bg={c.surface} onPress={() => setZoom((z) => !z)} label={zoom ? CS.fit : CS.zoom} /></View>}
+      {zoomM > 1.02 ? <View style={{ position: 'absolute', top: 6, left: 8 }}><Chip label={`${urduDigits(Math.round(zoomM * 100))}٪`} icon="contract-outline" onPress={() => setZoomReset((n) => n + 1)} /></View> : null}
       <View style={{ position: 'absolute', top: 8, right: 8 }}>
         <Row gap={6}>
           <Chip label={ST.mode.easy} icon="happy-outline" active={easy} onPress={() => useSettings.getState().set('cardEasy', true)} />
@@ -243,6 +248,7 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
         <View style={{ flex: 1 }}><UText size={17} color={c.primary} lines={1} spacing={1.6}>{CS.title}</UText></View>
         <IconButton icon="arrow-undo" label={CS.undo} disabled={!canUndo} onPress={() => store.getState().undo()} />
         <IconButton icon="arrow-redo" label={CS.redo} disabled={!canRedo} onPress={() => store.getState().redo()} />
+        <IconButton icon="time-outline" label={VT.title} onPress={() => setShowVersions(true)} />
         <IconButton icon={dirty ? 'save' : 'save-outline'} color={dirty ? c.accent : c.text} label={CS.save} onPress={save} />
         <IconButton icon="share-outline" bg={c.primary} color={c.onPrimary} label={CS.export} onPress={() => setShowExport(true)} />
       </Row>
@@ -251,6 +257,8 @@ function Workspace({ id, store }: { id: string; store: CardStore }) {
         {preview}
         {wide ? null : (easy ? easyTools : studio ? studioTools : tools)}
       </View>
+
+      <VersionsSheet visible={showVersions} onClose={() => setShowVersions(false)} id={id} store={store} />
 
       <Sheet visible={showExport} onClose={() => !busy && setShowExport(false)} title={CS.export}>
         <Muted>{CS.format}</Muted>
